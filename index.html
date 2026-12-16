@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Lily · -Aakriti · Three.js</title>
+  <!-- Tailwind CSS for clean, responsive UI overlays -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background-color: #020205;
+      color: #f8fafc;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      cursor: grab;
+    }
+
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .glass-pill {
+      background: rgba(10, 10, 18, 0.58);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .glass-pill:hover {
+      background: rgba(24, 24, 38, 0.78);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .glass-pill-active {
+      background: rgba(236, 72, 153, 0.22);
+      border-color: rgba(244, 114, 182, 0.55);
+      color: #fbcfe8;
+      box-shadow: 0 0 18px rgba(236, 72, 153, 0.25);
+    }
+
+    .ui-layer {
+      transition: opacity 0.4s ease, transform 0.4s ease;
+    }
+
+    .ui-hidden {
+      opacity: 0 !important;
+      pointer-events: none !important;
+      transform: translateY(-6px);
+    }
+
+    /* Subtle pulse dot for live status */
+    @keyframes softPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: softPulse 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D WebGL Canvas Container -->
+  <div id="canvas-container"></div>
+
+  <!-- Minimalist Reel-Style HUD Overlay -->
+  <div id="hud-overlay" class="ui-layer fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-4 sm:p-6">
+    <!-- Top Bar -->
+    <div class="w-full flex items-start justify-between gap-3">
+      <!-- Top-Left: Live Telemetry Counter -->
+      <div class="pointer-events-auto flex flex-col gap-1.5">
+        <div class="flex items-baseline gap-2">
+          <span id="instance-counter" class="font-mono-tech text-2xl sm:text-3xl font-semibold tracking-tight text-white drop-shadow-[0_0_12px_rgba(255,255,255,0.28)]">
+            0
+          </span>
+          <span class="font-mono-tech text-[11px] sm:text-xs text-white/45 tracking-wider">
+            / 15,000
+          </span>
+        </div>
+        <div class="flex items-center gap-2 text-[10px] sm:text-[11px] font-mono-tech uppercase tracking-[0.18em] text-white/50">
+          <span>INSTANCES</span>
+          <span class="text-white/20">•</span>
+          <span id="stage-label" class="text-pink-300/90">CONVERGING</span>
+        </div>
+
+        <div class="mt-2 flex items-center gap-2 font-mono-tech text-xs sm:text-sm text-white/85">
+          <span class="font-semibold text-white">1</span>
+          <span class="text-white/40 text-[11px]">/ 1</span>
+          <span class="ml-1 px-2 py-0.5 rounded-full text-[11px] bg-white/5 border border-white/10 text-pink-200/90 tracking-wide">
+            -Aakriti
+          </span>
+        </div>
+      </div>
+
+      <!-- Top-Center: Reel Header (hidden on very small screens to avoid overlap, shown sm+) -->
+      <div class="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full glass-pill pointer-events-auto">
+        <span class="w-1.5 h-1.5 rounded-full bg-pink-400 pulse-dot"></span>
+        <span class="font-mono-tech text-xs tracking-wider text-white/80">
+          Lily <span class="text-white/35 mx-1">·</span> -Aakriti <span class="text-white/35 mx-1">·</span> Three.js
+        </span>
+      </div>
+
+      <!-- Top-Right: Sleek Pill Controls -->
+      <div class="pointer-events-auto flex flex-col items-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
+          <!-- Auto Camera Toggle -->
+          <button
+            id="btn-auto"
+            type="button"
+            class="glass-pill glass-pill-active px-3 py-1.5 rounded-full font-mono-tech text-[11px] sm:text-xs flex items-center gap-1.5 cursor-pointer"
+            title="Toggle Cinematic Auto Camera"
+          >
+            <span id="auto-dot" class="w-1.5 h-1.5 rounded-full bg-pink-400"></span>
+            <span>Auto</span>
+          </button>
+
+          <!-- Replay Choreography Button -->
+          <button
+            id="btn-replay"
+            type="button"
+            class="glass-pill px-3 py-1.5 rounded-full font-mono-tech text-[11px] sm:text-xs text-white/85 flex items-center gap-1.5 cursor-pointer"
+            title="Replay 0s–11s Scatter → Form → Bloom"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Replay</span>
+          </button>
+
+          <!-- Hide UI / Clean Mode Button -->
+          <button
+            id="btn-clean"
+            type="button"
+            class="glass-pill px-3 py-1.5 rounded-full font-mono-tech text-[11px] sm:text-xs text-white/75 flex items-center gap-1.5 cursor-pointer"
+            title="Hide UI for clean screen recording"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21" />
+            </svg>
+            <span class="hidden sm:inline">Clean</span>
+          </button>
+        </div>
+
+        <!-- Palette Switcher Pills -->
+        <div class="flex items-center gap-1 p-1 rounded-full glass-pill">
+          <button
+            type="button"
+            data-palette="0"
+            class="palette-btn px-2.5 py-1 rounded-full font-mono-tech text-[10px] sm:text-[11px] transition-all cursor-pointer bg-white/15 text-white"
+          >
+            Stargazer
+          </button>
+          <button
+            type="button"
+            data-palette="1"
+            class="palette-btn px-2.5 py-1 rounded-full font-mono-tech text-[10px] sm:text-[11px] transition-all cursor-pointer text-white/55 hover:text-white/90"
+          >
+            White Lily
+          </button>
+          <button
+            type="button"
+            data-palette="2"
+            class="palette-btn px-2.5 py-1 rounded-full font-mono-tech text-[10px] sm:text-[11px] transition-all cursor-pointer text-white/55 hover:text-white/90"
+          >
+            Magenta
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Subtle Hint -->
+    <div class="w-full flex items-center justify-between text-[10px] sm:text-[11px] font-mono-tech text-white/35">
+      <span>Drag to orbit · Scroll to zoom</span>
+      <span id="time-readout">00.0s</span>
+    </div>
+  </div>
+
+  <!-- Subtle Corner Restore Button (Visible only in Clean Mode) -->
+  <button
+    id="btn-restore-ui"
+    type="button"
+    class="fixed top-4 right-4 z-20 w-9 h-9 rounded-full glass-pill flex items-center justify-center text-white/40 hover:text-white/90 opacity-0 pointer-events-none transition-opacity duration-300 cursor-pointer"
+    title="Show UI"
+    aria-label="Show UI"
+  >
+    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+    </svg>
+  </button>
+
+  <!-- Main Three.js Application -->
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONFIGURATION & STATE
+      // =========================================================================
+      const TOTAL_INSTANCES = 15000;
+      const TEXT_STRING = '-Aakriti';
+
+      // Particle budget per botanical structure
+      const COUNT_PETALS = 9900;   // 6 petals × 1,650 each
+      const COUNT_STAMENS = 1300;  // 6 stamens + anthers + central pistil
+      const COUNT_STEM = 1400;     // S-curved stem
+      const COUNT_LEAVES = 2400;   // 8 lanceolate lily leaves × 300 each
+
+      const state = {
+        autoMode: true,
+        cleanMode: false,
+        elapsed: 0,
+        lastTime: 0,
+        targetPalette: 0, // 0: Stargazer Pink, 1: White Lily, 2: Neon Magenta
+        paletteWeights: new THREE.Vector3(1, 0, 0),
+        targetWeights: new THREE.Vector3(1, 0, 0),
+        orbitAngle: 0
+      };
+
+      // DOM References
+      const container = document.getElementById('canvas-container');
+      const hudOverlay = document.getElementById('hud-overlay');
+      const instanceCounterEl = document.getElementById('instance-counter');
+      const stageLabelEl = document.getElementById('stage-label');
+      const timeReadoutEl = document.getElementById('time-readout');
+      const btnAuto = document.getElementById('btn-auto');
+      const autoDot = document.getElementById('auto-dot');
+      const btnReplay = document.getElementById('btn-replay');
+      const btnClean = document.getElementById('btn-clean');
+      const btnRestoreUi = document.getElementById('btn-restore-ui');
+      const paletteBtns = document.querySelectorAll('.palette-btn');
+
+      // =========================================================================
+      // 2. CRISP HIGH-RESOLUTION "-Aakriti" CANVAS TEXTURE
+      // =========================================================================
+      function createTextTexture(text) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 128;
+        const ctx = canvas.getContext('2d');
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Elegant, legible typography with luminous outer glow
+        ctx.font = '500 66px "Inter", -apple-system, BlinkMacSystemFont, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Soft outer bloom layer
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.92)';
+        ctx.shadowBlur = 16;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+
+        // Crisp core pass
+        ctx.shadowBlur = 4;
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2);
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.generateMipmaps = true;
+        texture.needsUpdate = true;
+        return texture;
+      }
+
+      // =========================================================================
+      // 3. BOTANICAL 3D LILY PARAMETRIC GEOMETRY GENERATOR
+      // =========================================================================
+      function generateLilyData() {
+        const startPos = new Float32Array(TOTAL_INSTANCES * 3);
+        const closedPos = new Float32Array(TOTAL_INSTANCES * 3);
+        const openPos = new Float32Array(TOTAL_INSTANCES * 3);
+
+        const color1 = new Float32Array(TOTAL_INSTANCES * 3); // Stargazer Pink
+        const color2 = new Float32Array(TOTAL_INSTANCES * 3); // Pure White & Gold
+        const color3 = new Float32Array(TOTAL_INSTANCES * 3); // Neon Magenta
+
+        const scales = new Float32Array(TOTAL_INSTANCES);
+        const randoms = new Float32Array(TOTAL_INSTANCES * 3);
+        const partTypes = new Float32Array(TOTAL_INSTANCES);
+
+        // Reusable color helpers
+        const cTmp = new THREE.Color();
+        const cA = new THREE.Color();
+        const cB = new THREE.Color();
+        const cC = new THREE.Color();
+
+        // Palette definitions
+        // 1) Stargazer Pink Lily
+        const sgThroat = new THREE.Color('#c026d3');
+        const sgMid = new THREE.Color('#ec4899');
+        const sgEdge = new THREE.Color('#fdf2f8');
+        const sgSpeckle = new THREE.Color('#9d174d');
+
+        // 2) Pure White & Gold Lily
+        const whThroat = new THREE.Color('#fef08a');
+        const whMid = new THREE.Color('#f8fafc');
+        const whEdge = new THREE.Color('#ffffff');
+
+        // 3) Neon Magenta Lily (Reel Vibe)
+        const mgThroat = new THREE.Color('#a21caf');
+        const mgMid = new THREE.Color('#f43f8e');
+        const mgEdge = new THREE.Color('#f9a8d4');
+
+        // Shared botanical colors
+        const goldFilament = new THREE.Color('#fde68a');
+        const goldAnther = new THREE.Color('#f59e0b');
+        const warmAmber = new THREE.Color('#fbbf24');
+        const pistilGreen = new THREE.Color('#bef264');
+
+        const stemDark = new THREE.Color('#059669');
+        const stemMid = new THREE.Color('#10b981');
+        const leafMint = new THREE.Color('#34d399');
+
+        let idx = 0;
+
+        function setInstance(
+          sx, sy, sz,
+          cx, cy, cz,
+          ox, oy, oz,
+          col1, col2, col3,
+          scale,
+          partType
+        ) {
+          const i3 = idx * 3;
+          startPos[i3] = sx;
+          startPos[i3 + 1] = sy;
+          startPos[i3 + 2] = sz;
+
+          closedPos[i3] = cx;
+          closedPos[i3 + 1] = cy;
+          closedPos[i3 + 2] = cz;
+
+          openPos[i3] = ox;
+          openPos[i3 + 1] = oy;
+          openPos[i3 + 2] = oz;
+
+          color1[i3] = col1.r;
+          color1[i3 + 1] = col1.g;
+          color1[i3 + 2] = col1.b;
+
+          color2[i3] = col2.r;
+          color2[i3 + 1] = col2.g;
+          color2[i3 + 2] = col2.b;
+
+          color3[i3] = col3.r;
+          color3[i3 + 1] = col3.g;
+          color3[i3 + 2] = col3.b;
+
+          scales[idx] = scale;
+
+          randoms[i3] = Math.random();     // stagger / phase
+          randoms[i3 + 1] = Math.random(); // shimmer speed
+          randoms[i3 + 2] = Math.random(); // organic drift
+
+          partTypes[idx] = partType;
+          idx++;
+        }
+
+        // Helper for stem S-curve centerline
+        function getStemPoint(t) {
+          // t: 0 (flower base at y=0) -> 1 (bottom at y=-6.2)
+          const y = -t * 6.2;
+          const x = Math.sin(t * Math.PI * 1.15) * 0.35;
+          const z = Math.cos(t * Math.PI * 0.9) * 0.16 - 0.16;
+          return { x, y, z };
+        }
+
+        // -----------------------------------------------------------------------
+        // A. 6 CLASSIC LILY PETALS (3 Outer + 3 Inner at 60° intervals)
+        // -----------------------------------------------------------------------
+        const petalsCount = 6;
+        const perPetal = Math.floor(COUNT_PETALS / petalsCount);
+
+        for (let p = 0; p < petalsCount; p++) {
+          const isInner = p % 2 === 1;
+          const baseAngle = (p * Math.PI) / 3; // 60 degrees apart
+          const cosA = Math.cos(baseAngle);
+          const sinA = Math.sin(baseAngle);
+
+          for (let j = 0; j < perPetal; j++) {
+            // u: 0 (throat) -> 1 (pointed tip)
+            // Bias slightly so the mid-to-tip petal body is lush and full
+            const u = Math.pow(Math.random(), 0.88);
+            // v: -1 (left edge) -> +1 (right edge)
+            const v = (Math.random() * 2 - 1);
+            const absV = Math.abs(v);
+
+            // Lily petal width silhouette: narrow throat, broad middle, pointed tip
+            const widthFactor = Math.sin(Math.pow(u, 0.72) * Math.PI) * (1.0 - 0.08 * u);
+            const maxHalfWidth = isInner ? 1.08 : 0.96;
+            const localW = v * widthFactor * maxHalfWidth;
+
+            // Subtle central midrib crease & gentle edge ruffle
+            const midribCup = (1.0 - absV) * 0.14 * Math.sin(u * Math.PI);
+            const ruffle = Math.sin(u * 14.0 + p) * 0.045 * absV * Math.sin(u * Math.PI);
+
+            // --- CLOSED / BUD TRUMPET POSE ---
+            const cR = 0.22 + Math.sin(u * Math.PI * 0.78) * (isInner ? 1.25 : 1.42) + u * 0.35;
+            const cY = u * 3.85 + (isInner ? 0.12 : 0.0);
+            const cRadial = cR + midribCup * 0.6;
+            const cLocalW = localW * 0.68; // tucked narrower when closed
+
+            const cx = cRadial * cosA - cLocalW * sinA;
+            const cz = cRadial * sinA + cLocalW * cosA;
+            const cy = cY + ruffle * 0.4;
+
+            // --- OPEN / FULL BLOOM POSE (Classic Arching & Recurved Lily) ---
+            const petalLen = isInner ? 4.75 : 5.05;
+            const oR = 0.25 + Math.pow(u, 0.86) * petalLen;
+            // Graceful upward rise then outward arch and gentle recurved tip
+            const archLift = Math.sin(u * Math.PI * 0.82) * (isInner ? 2.15 : 1.75);
+            const tipRecurve = -Math.pow(Math.max(0, u - 0.58), 2.1) * (isInner ? 2.2 : 2.9);
+            const oY = 0.15 + archLift + tipRecurve + midribCup + ruffle;
+
+            // Slight outward cup along width
+            const oRadial = oR - absV * absV * 0.22 * Math.sin(u * Math.PI);
+            const ox = oRadial * cosA - localW * sinA;
+            const oz = oRadial * sinA + localW * cosA;
+            const oy = oY;
+
+            // --- STAGE 1 START POS: Wide Horizontal Cosmic Streak Band (Upper Half) ---
+            const sx = (Math.random() - 0.5) * 54.0;
+            const sy = 0.4 + Math.random() * 7.8;
+            const sz = (Math.random() - 0.5) * 14.0;
+
+            // --- COLOR MAPPING ---
+            // Stargazer: rich magenta/rose heart & midrib, glowing pearl-white edges & tips
+            const edgeBlend = Math.min(1.0, Math.pow(absV, 1.35) * 0.85 + Math.pow(u, 2.2) * 0.55);
+            cA.copy(sgThroat).lerp(sgMid, Math.min(1.0, u * 1.6));
+            cA.lerp(sgEdge, edgeBlend);
+            // Subtle rose speckles near the lower-mid petal
+            if (u > 0.15 && u < 0.65 && absV < 0.55 && Math.random() < 0.08) {
+              cA.lerp(sgSpeckle, 0.55);
+            }
+
+            // White Lily: warm golden-cream throat blending to luminous pure white
+            cB.copy(whThroat).lerp(whMid, Math.min(1.0, u * 2.4));
+            cB.lerp(whEdge, edgeBlend * 0.7);
+
+            // Neon Magenta: vivid hot pink & luminous rose-white highlights
+            cC.copy(mgThroat).lerp(mgMid, Math.min(1.0, u * 1.5));
+            cC.lerp(mgEdge, edgeBlend * 0.65);
+
+            const scale = 0.42 + Math.random() * 0.34;
+            setInstance(sx, sy, sz, cx, cy, cz, ox, oy, oz, cA, cB, cC, scale, 0.0);
+          }
+        }
+
+        // -----------------------------------------------------------------------
+        // B. 6 ARCHING STAMENS + GOLDEN ANTHERS + CENTRAL PISTIL
+        // -----------------------------------------------------------------------
+        const stamenCount = 6;
+        const perStamen = Math.floor((COUNT_STAMENS - 160) / stamenCount);
+
+        for (let s = 0; s < stamenCount; s++) {
+          const angle = (s * Math.PI) / 3 + Math.PI / 6; // Offset between petals
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+
+          for (let j = 0; j < perStamen; j++) {
+            const isAnther = j > perStamen * 0.58; // Rich glowing anther cluster at tip
+            let t, cx, cy, cz, ox, oy, oz;
+
+            if (!isAnther) {
+              // Slender arching filament
+              t = Math.random();
+              const jitter = 0.04;
+
+              // Closed
+              const cR = 0.1 + t * 0.45;
+              cx = cR * cosA + (Math.random() - 0.5) * jitter;
+              cz = cR * sinA + (Math.random() - 0.5) * jitter;
+              cy = 0.1 + t * 2.9;
+
+              // Open: arches gracefully outward and curves up at the tip
+              const oR = 0.12 + Math.pow(t, 1.15) * 1.75;
+              const oY = 0.15 + Math.sin(t * Math.PI * 0.65) * 2.55 + t * 0.35;
+              ox = oR * cosA + (Math.random() - 0.5) * jitter;
+              oz = oR * sinA + (Math.random() - 0.5) * jitter;
+              oy = oY;
+
+              cA.copy(goldFilament).lerp(warmAmber, t * 0.6);
+              cB.copy(goldFilament).lerp(warmAmber, t * 0.5);
+              cC.copy(goldFilament).lerp(warmAmber, t * 0.65);
+            } else {
+              // Elongated glowing golden-amber anther pod at stamen tip
+              const u = (Math.random() - 0.5) * 0.52;
+              const rPod = Math.random() * 0.12;
+              const aPod = Math.random() * Math.PI * 2;
+
+              // Closed tip
+              cx = 0.55 * cosA + Math.cos(aPod) * rPod;
+              cz = 0.55 * sinA + Math.sin(aPod) * rPod;
+              cy = 3.0 + u;
+
+              // Open tip (tilted tangentially)
+              const tipR = 1.87;
+              const tipY = 2.75;
+              ox = tipR * cosA - u * sinA * 0.8 + Math.cos(aPod) * rPod;
+              oz = tipR * sinA + u * cosA * 0.8 + Math.sin(aPod) * rPod;
+              oy = tipY + u * 0.28 + Math.sin(aPod) * rPod;
+
+              cA.copy(goldAnther).lerp(warmAmber, Math.random());
+              cB.copy(goldAnther).lerp(warmAmber, Math.random());
+              cC.copy(goldAnther).lerp(warmAmber, Math.random());
+            }
+
+            const sx = (Math.random() - 0.5) * 48.0;
+            const sy = 1.2 + Math.random() * 5.0;
+            const sz = (Math.random() - 0.5) * 10.0;
+
+            const scale = isAnther ? (0.48 + Math.random() * 0.28) : (0.32 + Math.random() * 0.2);
+            setInstance(sx, sy, sz, cx, cy, cz, ox, oy, oz, cA, cB, cC, scale, 1.0);
+          }
+        }
+
+        // Central Pistil & Stigma
+        for (let j = 0; j < 160 && idx < COUNT_PETALS + COUNT_STAMENS; j++) {
+          const isStigma = j > 115;
+          const t = Math.random();
+          const r = isStigma ? Math.random() * 0.16 : Math.random() * 0.05;
+          const a = Math.random() * Math.PI * 2;
+
+          const x = Math.cos(a) * r;
+          const z = Math.sin(a) * r;
+          const y = isStigma ? (3.15 + (Math.random() - 0.5) * 0.2) : (0.1 + t * 3.1);
+
+          const sx = (Math.random() - 0.5) * 44.0;
+          const sy = 1.5 + Math.random() * 4.5;
+          const sz = (Math.random() - 0.5) * 8.0;
+
+          cA.copy(pistilGreen).lerp(warmAmber, isStigma ? 0.55 : 0.15);
+          cB.copy(pistilGreen).lerp(warmAmber, isStigma ? 0.55 : 0.15);
+          cC.copy(pistilGreen).lerp(warmAmber, isStigma ? 0.55 : 0.15);
+
+          setInstance(sx, sy, sz, x, y, z, x, y + 0.1, z, cA, cB, cC, 0.36 + Math.random() * 0.2, 1.0);
+        }
+
+        // -----------------------------------------------------------------------
+        // C. GRACEFUL S-CURVED EMERALD STEM
+        // -----------------------------------------------------------------------
+        for (let j = 0; j < COUNT_STEM; j++) {
+          const t = Math.random();
+          const pt = getStemPoint(t);
+          const radius = 0.14 + t * 0.05;
+          const a = Math.random() * Math.PI * 2;
+          const r = Math.sqrt(Math.random()) * radius;
+
+          const x = pt.x + Math.cos(a) * r;
+          const y = pt.y;
+          const z = pt.z + Math.sin(a) * r;
+
+          // Stage 1: Lower horizontal green band
+          const sx = (Math.random() - 0.5) * 52.0;
+          const sy = -0.3 - Math.random() * 6.8;
+          const sz = (Math.random() - 0.5) * 12.0;
+
+          cTmp.copy(stemDark).lerp(stemMid, 1.0 - t * 0.65);
+          setInstance(sx, sy, sz, x, y, z, x, y, z, cTmp, cTmp, cTmp, 0.36 + Math.random() * 0.22, 2.0);
+        }
+
+        // -----------------------------------------------------------------------
+        // D. 8 LANCEOLATE LILY LEAVES SPIRALING ALONG THE STEM
+        // -----------------------------------------------------------------------
+        const leafCount = 8;
+        const perLeaf = Math.floor((TOTAL_INSTANCES - idx) / leafCount);
+        const goldenAngle = 2.39996323; // ~137.5° natural phyllotaxis spiral
+
+        for (let l = 0; l < leafCount; l++) {
+          const stemT = 0.18 + (l / (leafCount - 1)) * 0.66;
+          const basePt = getStemPoint(stemT);
+          const angle = l * goldenAngle + 0.4;
+          const cosA = Math.cos(angle);
+          const sinA = Math.sin(angle);
+          const leafLen = 2.1 + Math.sin((l / leafCount) * Math.PI) * 1.15;
+
+          for (let j = 0; j < perLeaf && idx < TOTAL_INSTANCES; j++) {
+            const u = Math.pow(Math.random(), 0.85); // 0 (stem) -> 1 (pointed tip)
+            const v = (Math.random() * 2 - 1);
+
+            // Narrow, elongated lanceolate lily leaf profile
+            const width = Math.sin(Math.pow(u, 0.65) * Math.PI) * 0.38;
+            const localW = v * width;
+
+            // Arches upward slightly then droops gracefully
+            const radial = 0.12 + u * leafLen;
+            const lift = Math.sin(u * Math.PI * 0.85) * 0.55 - Math.pow(u, 2.1) * 0.95;
+
+            const x = basePt.x + radial * cosA - localW * sinA;
+            const z = basePt.z + radial * sinA + localW * cosA;
+            const y = basePt.y + lift;
+
+            // Stage 1: Lower horizontal green band
+            const sx = (Math.random() - 0.5) * 54.0;
+            const sy = -0.6 - Math.random() * 6.8;
+            const sz = (Math.random() - 0.5) * 13.0;
+
+            cTmp.copy(stemDark).lerp(leafMint, Math.pow(u, 0.75) * 0.85);
+            setInstance(sx, sy, sz, x, y, z, x, y, z, cTmp, cTmp, cTmp, 0.36 + Math.random() * 0.24, 2.0);
+          }
+        }
+
+        return {
+          startPos,
+          closedPos,
+          openPos,
+          color1,
+          color2,
+          color3,
+          scales,
+          randoms,
+          partTypes
+        };
+      }
+
+      // =========================================================================
+      // 4. THREE.JS SCENE, CAMERA, RENDERER & CUSTOM GPU SHADER
+      // =========================================================================
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color('#020205');
+
+      const camera = new THREE.PerspectiveCamera(
+        48,
+        window.innerWidth / window.innerHeight,
+        0.1,
+        150
+      );
+      camera.position.set(0, -0.4, 14.2);
+
+      const renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        powerPreference: 'high-performance'
+      });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      container.appendChild(renderer.domElement);
+
+      // OrbitControls (smooth damping; user drag disables Auto mode)
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.055;
+      controls.rotateSpeed = 0.7;
+      controls.zoomSpeed = 0.85;
+      controls.minDistance = 2.6;
+      controls.maxDistance = 30.0;
+      controls.target.set(0, -0.5, 0);
+
+      controls.addEventListener('start', function () {
+        if (state.autoMode) {
+          setAutoMode(false);
+        }
+      });
+
+      // Build Instanced Geometry
+      const lilyData = generateLilyData();
+      const basePlane = new THREE.PlaneGeometry(1.0, 0.25); // 4:1 aspect matching 512x128 texture
+      const instancedGeo = new THREE.InstancedBufferGeometry();
+      instancedGeo.index = basePlane.index;
+      instancedGeo.attributes.position = basePlane.attributes.position;
+      instancedGeo.attributes.uv = basePlane.attributes.uv;
+      instancedGeo.instanceCount = TOTAL_INSTANCES;
+
+      instancedGeo.setAttribute('aStartPos', new THREE.InstancedBufferAttribute(lilyData.startPos, 3));
+      instancedGeo.setAttribute('aClosedPos', new THREE.InstancedBufferAttribute(lilyData.closedPos, 3));
+      instancedGeo.setAttribute('aOpenPos', new THREE.InstancedBufferAttribute(lilyData.openPos, 3));
+      instancedGeo.setAttribute('aColor1', new THREE.InstancedBufferAttribute(lilyData.color1, 3));
+      instancedGeo.setAttribute('aColor2', new THREE.InstancedBufferAttribute(lilyData.color2, 3));
+      instancedGeo.setAttribute('aColor3', new THREE.InstancedBufferAttribute(lilyData.color3, 3));
+      instancedGeo.setAttribute('aScale', new THREE.InstancedBufferAttribute(lilyData.scales, 1));
+      instancedGeo.setAttribute('aRandom', new THREE.InstancedBufferAttribute(lilyData.randoms, 3));
+      instancedGeo.setAttribute('aPartType', new THREE.InstancedBufferAttribute(lilyData.partTypes, 1));
+
+      const textTexture = createTextTexture(TEXT_STRING);
+
+      const uniforms = {
+        uTime: { value: 0 },
+        uConverge: { value: 0 },
+        uBloom: { value: 0 },
+        uPaletteWeights: { value: state.paletteWeights },
+        uTexture: { value: textTexture }
+      };
+
+      const vertexShader = `
+        attribute vec3 aStartPos;
+        attribute vec3 aClosedPos;
+        attribute vec3 aOpenPos;
+        attribute vec3 aColor1;
+        attribute vec3 aColor2;
+        attribute vec3 aColor3;
+        attribute float aScale;
+        attribute vec3 aRandom;
+        attribute float aPartType;
+
+        uniform float uTime;
+        uniform float uConverge;
+        uniform float uBloom;
+        uniform vec3 uPaletteWeights;
+
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        // Smooth cubic ease-out for crisp convergence
+        float easeOutCubic(float t) {
+          float f = 1.0 - clamp(t, 0.0, 1.0);
+          return 1.0 - f * f * f;
+        }
+
+        // Smooth quintic ease-in-out for graceful petal unfurling
+        float easeInOutCubic(float t) {
+          t = clamp(t, 0.0, 1.0);
+          return t < 0.5 ? 4.0 * t * t * t : 1.0 - pow(-2.0 * t + 2.0, 3.0) / 2.0;
+        }
+
+        void main() {
+          vUv = uv;
+
+          // Staggered convergence so particles streak in organically
+          float stagger = aRandom.x * 0.28;
+          float localConv = easeOutCubic((uConverge - stagger) / (1.0 - stagger));
+
+          // Staggered bloom
+          float bloomStagger = aRandom.y * 0.16;
+          float localBloom = easeInOutCubic((uBloom - bloomStagger) / (1.0 - bloomStagger));
+
+          // 3-stage target position interpolation
+          vec3 flowerPos = mix(aClosedPos, aOpenPos, localBloom);
+          vec3 pos = mix(aStartPos, flowerPos, localConv);
+
+          // Gentle organic breathing & luminous wave shimmer once formed
+          float formed = smoothstep(0.6, 1.0, localConv);
+          float phase = uTime * (1.2 + aRandom.y * 1.1) + aRandom.x * 6.28318;
+          float wave = sin(phase + length(pos.xz) * 0.9) * 0.055 * formed;
+
+          if (aPartType < 0.5) {
+            // Petals gently breathe & ripple
+            pos.y += wave * (0.6 + localBloom * 0.9);
+            pos.xz += normalize(pos.xz + vec2(0.0001)) * wave * 0.45;
+          } else if (aPartType < 1.5) {
+            // Stamens subtly sway
+            pos.x += sin(phase * 1.1) * 0.03 * formed;
+            pos.z += cos(phase * 0.9) * 0.03 * formed;
+          } else {
+            // Stem & leaves gentle breeze
+            pos.x += sin(uTime * 0.9 + pos.y * 0.4) * 0.035 * formed;
+          }
+
+          // Compute view-space center for camera-facing billboarding
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+
+          // Stretch horizontally during Stage 1 cosmic streak convergence
+          float streakFactor = 1.0 + (1.0 - localConv) * 2.1;
+          float dynamicScale = aScale * (0.85 + 0.15 * sin(phase * 1.4));
+
+          vec2 billboardOffset = position.xy * dynamicScale;
+          billboardOffset.x *= streakFactor;
+
+          mvPosition.xy += billboardOffset;
+          gl_Position = projectionMatrix * mvPosition;
+
+          // Blend active color palette smoothly
+          vColor = aColor1 * uPaletteWeights.x +
+                   aColor2 * uPaletteWeights.y +
+                   aColor3 * uPaletteWeights.z;
+
+          // Subtle twinkling luminosity
+          float twinkle = 0.78 + 0.28 * sin(uTime * (2.2 + aRandom.z * 2.5) + aRandom.x * 12.0);
+          vAlpha = twinkle * (0.65 + 0.35 * localConv);
+        }
+      `;
+
+      const fragmentShader = `
+        uniform sampler2D uTexture;
+
+        varying vec2 vUv;
+        varying vec3 vColor;
+        varying float vAlpha;
+
+        void main() {
+          vec4 tex = texture2D(uTexture, vUv);
+          if (tex.a < 0.04) discard;
+
+          // Luminous additive glow
+          vec3 finalColor = vColor * tex.rgb * 1.18;
+          float alpha = tex.a * vAlpha * 0.78;
+
+          gl_FragColor = vec4(finalColor, alpha);
+        }
+      `;
+
+      const material = new THREE.ShaderMaterial({
+        uniforms,
+        vertexShader,
+        fragmentShader,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending
+      });
+
+      const lilyMesh = new THREE.Mesh(instancedGeo, material);
+      lilyMesh.frustumCulled = false; // Prevent culling during wide Stage 1 scatter
+      scene.add(lilyMesh);
+
+      // =========================================================================
+      // 5. UI INTERACTIONS & CONTROLS
+      // =========================================================================
+      function setAutoMode(enabled) {
+        state.autoMode = enabled;
+        if (enabled) {
+          btnAuto.classList.add('glass-pill-active');
+          autoDot.classList.remove('bg-white/40');
+          autoDot.classList.add('bg-pink-400');
+        } else {
+          btnAuto.classList.remove('glass-pill-active');
+          autoDot.classList.remove('bg-pink-400');
+          autoDot.classList.add('bg-white/40');
+        }
+      }
+
+      function replayAnimation() {
+        state.elapsed = 0;
+        state.orbitAngle = 0;
+        setAutoMode(true);
+      }
+
+      function setCleanMode(clean) {
+        state.cleanMode = clean;
+        if (clean) {
+          hudOverlay.classList.add('ui-hidden');
+          btnRestoreUi.style.opacity = '1';
+          btnRestoreUi.style.pointerEvents = 'auto';
+        } else {
+          hudOverlay.classList.remove('ui-hidden');
+          btnRestoreUi.style.opacity = '0';
+          btnRestoreUi.style.pointerEvents = 'none';
+        }
+      }
+
+      function setPalette(index) {
+        state.targetPalette = index;
+        state.targetWeights.set(
+          index === 0 ? 1 : 0,
+          index === 1 ? 1 : 0,
+          index === 2 ? 1 : 0
+        );
+        paletteBtns.forEach((btn, i) => {
+          if (i === index) {
+            btn.classList.add('bg-white/15', 'text-white');
+            btn.classList.remove('text-white/55');
+          } else {
+            btn.classList.remove('bg-white/15', 'text-white');
+            btn.classList.add('text-white/55');
+          }
+        });
+      }
+
+      btnAuto.addEventListener('click', () => setAutoMode(!state.autoMode));
+      btnReplay.addEventListener('click', replayAnimation);
+      btnClean.addEventListener('click', () => setCleanMode(true));
+      btnRestoreUi.addEventListener('click', () => setCleanMode(false));
+
+      paletteBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setPalette(parseInt(btn.getAttribute('data-palette'), 10));
+        });
+      });
+
+      // Responsive Resize
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 6. 3-STAGE CINEMATIC CHOREOGRAPHY & RENDER LOOP
+      // =========================================================================
+      function smoothstep(edge0, edge1, x) {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+      }
+
+      function animate(now) {
+        requestAnimationFrame(animate);
+
+        if (!state.lastTime) state.lastTime = now;
+        const dt = Math.min(0.05, (now - state.lastTime) * 0.001);
+        state.lastTime = now;
+        state.elapsed += dt;
+
+        const t = state.elapsed;
+        uniforms.uTime.value = t;
+
+        // Smoothly transition color palette
+        state.paletteWeights.lerp(state.targetWeights, Math.min(1, dt * 4.5));
+
+        // --- STAGE 1 (0.0s – 2.5s): Horizontal Cosmic Streak Convergence ---
+        const converge = Math.min(1.0, t / 2.5);
+        uniforms.uConverge.value = converge;
+
+        // --- STAGE 2 (2.5s – 5.0s): Upright 3D Lily Bud / Trumpet Pose ---
+        // --- STAGE 3 (5.0s – 11.5s+): Full Bloom & Dramatic Camera Orbit/Dive ---
+        const bloom = smoothstep(5.0, 9.6, t);
+        uniforms.uBloom.value = bloom;
+
+        // Live Telemetry Counter & Stage Readout
+        const displayCount = Math.round(TOTAL_INSTANCES * Math.pow(converge, 0.72));
+        instanceCounterEl.textContent = displayCount.toLocaleString();
+        timeReadoutEl.textContent = t.toFixed(1).padStart(4, '0') + 's';
+
+        if (t < 2.5) {
+          stageLabelEl.textContent = 'CONVERGING';
+        } else if (t < 5.0) {
+          stageLabelEl.textContent = 'FORMING LILY';
+        } else if (t < 9.6) {
+          stageLabelEl.textContent = 'BLOOMING';
+        } else {
+          stageLabelEl.textContent = 'FULL BLOOM';
+        }
+
+        // Gentle continuous rotation of the lily itself
+        lilyMesh.rotation.y = t * 0.16;
+
+        // Cinematic Auto Camera Choreography
+        if (state.autoMode) {
+          if (t < 2.5) {
+            // Stage 1: Wide straight-on view watching cosmic streaks rush inward
+            const p = smoothstep(0.0, 2.5, t);
+            camera.position.set(
+              Math.sin(p * 0.4) * 1.2,
+              -0.4 + p * 0.5,
+              15.2 - p * 2.0
+            );
+            controls.target.set(0, -0.6 + p * 0.4, 0);
+          } else if (t < 5.0) {
+            // Stage 2: Smooth gentle orbit around the upright lily bud & stem
+            const p = smoothstep(2.5, 5.0, t);
+            const angle = 0.25 + p * 0.75;
+            const radius = 13.2 - p * 1.4;
+            camera.position.set(
+              Math.sin(angle) * radius,
+              0.1 + p * 1.8,
+              Math.cos(angle) * radius
+            );
+            controls.target.set(0, -0.2 + p * 0.8, 0);
+          } else {
+            // Stage 3: Dramatic elevation, downward tilt & dive into the glowing lily heart
+            const dive = smoothstep(5.0, 10.8, t);
+            const orbitSpeed = 0.24;
+            const angle = 1.0 + (t - 5.0) * orbitSpeed;
+            const radius = 11.8 - dive * 5.4;
+            const height = 1.9 + dive * 6.4;
+
+            camera.position.set(
+              Math.sin(angle) * radius,
+              height,
+              Math.cos(angle) * radius
+            );
+            controls.target.set(0, 0.6 + dive * 0.75, 0);
+          }
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      // Start animation on window load
+      window.onload = function () {
+        requestAnimationFrame(animate);
+      };
+    })();
+  </script>
+</body>
+</html>
